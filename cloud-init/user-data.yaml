@@ -11,7 +11,7 @@ users:
     groups: [sudo]
     sudo: ALL=(ALL) NOPASSWD:ALL        # 仅为引导；Ansible 跑完后由 sudoers 规则接管
     ssh_authorized_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDkErGBXtV2yuuB8+DoZiM56OPuBtqWZn5kmc0O5yv3D leela@lab
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfZSijAAh8KzeDc7bDGcdq5wEgaH64NHlLc0dpJ4ejN leela@lab
 
 package_update: true
 packages: [git, ansible]
