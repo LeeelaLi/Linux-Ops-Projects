@@ -5,6 +5,7 @@ ssh_pwauth: false
 disable_root: true
 
 users:
+  - default
   - name: leela
     shell: /bin/bash
     groups: [sudo]
