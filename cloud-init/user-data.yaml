@@ -1,0 +1,20 @@
+#cloud-config
+hostname: ops-lab
+timezone: UTC
+ssh_pwauth: false
+disable_root: true
+
+users:
+  - name: leela
+    shell: /bin/bash
+    groups: [sudo]
+    sudo: ALL=(ALL) NOPASSWD:ALL        # 仅为引导；Ansible 跑完后由 sudoers 规则接管
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDkErGBXtV2yuuB8+DoZiM56OPuBtqWZn5kmc0O5yv3D leela@lab
+
+package_update: true
+packages: [git, ansible]
+
+runcmd:
+  - ufw allow 22/tcp
+  - ansible-pull -U https://github.com/LeeelaLi/Linux-Ops-Projects.git -i localhost, ansible/site.yml

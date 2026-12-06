@@ -1,0 +1,19 @@
+[Unit]
+Description=Flask demo app (gunicorn)
+After=network.target
+
+[Service]
+User=flaskapp
+Group=flaskapp
+WorkingDirectory=/opt/flaskapp
+ExecStart=/opt/flaskapp/venv/bin/gunicorn --workers 2 --bind 127.0.0.1:5000 app:app
+Restart=on-failure
+RestartSec=3
+StateDirectory=flaskapp
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

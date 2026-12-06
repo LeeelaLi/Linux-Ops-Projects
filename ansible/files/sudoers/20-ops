@@ -1,0 +1,6 @@
+Cmnd_Alias OPS_SVC	= /usr/bin/systemctl restart nginx, /usr/bin/systemctl reload nginx, \
+			/usr/bin/systemctl restart flaskapp
+Cmnd_Alias OPS_CHECK = /usr/bin/nginx -t, /usr/sbin/ufw status verbose, \
+			/usr/bin/fail2ban-client status, /usr/bin/fail2ban-client status sshd
+Cmnd_Alias OPS_JOBS = /usr/local/sbin/backup.sh, /usr/local/sbin/healthcheck.sh
+%ops ALL=(root) OPS_SVC, OPS_CHECK, OPS_JOBS

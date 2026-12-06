@@ -1,0 +1,14 @@
+[DEFAULT]
+bantime  = 1h
+findtime = 10m
+maxretry = 5
+backend  = systemd
+ignoreip = 
+
+[sshd]
+enabled  = true
+mode     = aggressive
+maxretry = 3
+
+[nginx-http-auth]
+enabled  = true

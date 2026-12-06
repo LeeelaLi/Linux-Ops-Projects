@@ -1,0 +1,22 @@
+---
+- name: 我的第一个剧本
+  hosts: all          # 对 inventory 里的所有机器执行
+  become: true        # 相当于每个任务前加 sudo
+
+  tasks:
+    - name: 确保 nginx 已安装
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+
+    - name: 确保 nginx 开机自启并运行
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: 写一个测试文件
+      ansible.builtin.copy:
+        content: "managed by ansible\n"
+        dest: /tmp/hello.txt
+        mode: "0644"

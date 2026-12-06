@@ -1,0 +1,21 @@
+# 私钥与证书
+id_*
+!id_*.pub
+*.pem
+*.key
+
+# 环境变量与密码
+.env
+.env.*
+*.vault_pass
+vault-password*
+
+# 备份、日志、临时文件
+*.tar.gz
+*.sha256
+baseline.txt
+*.log
+*.retry
+*.bak
+*.swp
+.DS_Store

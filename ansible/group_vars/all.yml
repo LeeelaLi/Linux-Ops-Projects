@@ -1,0 +1,5 @@
+---
+users:
+  - { name: leela, role: sysadmin, pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDkErGBXtV2yuuB8+DoZiM56OPuBtqWZn5kmc0O5yv3D leela@lab" }
+  - { name: bob,   role: ops,      pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOz25FYN7YgPxUJT/wo925S7AS2IHLPNPAEvaTeegKla bob@lab" }
+  - { name: carol, role: audit,    pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBjLMFpE4TRE1IUrRU7jdYazwAaz5dz+IrYO4vbXQZiC carol@lab" }

@@ -1,0 +1,280 @@
+---
+- name: 企业服务器基线配置
+  hosts: all
+  become: true
+  vars_files:
+    - group_vars/all.yml
+
+  # ============ 任务 ============
+  tasks:
+
+    # ---- 软件包（阶段 4/5/6） ----
+    - name: 安装软件包
+      ansible.builtin.apt:
+        name:
+          - nginx
+          - ufw
+          - fail2ban
+          - rsyslog
+          - curl
+          - python3-venv
+          - python3-pip
+          - docker.io
+        state: present
+        update_cache: true
+        cache_valid_time: 3600     # 1 小时内更新过就不重复 apt update
+      tags: packages
+
+    # ---- 用户与权限（阶段 2） ----
+    - name: 创建角色组
+      ansible.builtin.group:
+        name: "{{ item }}"
+      loop: [sysadmin, ops, audit]
+      tags: users
+
+    - name: 创建用户并加入角色组
+      ansible.builtin.user:
+        name: "{{ item.name }}"
+        shell: /bin/bash
+        groups: "{{ item.role }},adm,systemd-journal"
+        append: true
+      loop: "{{ users }}"
+      tags: users
+
+    - name: 部署用户公钥
+      ansible.posix.authorized_key:
+        user: "{{ item.name }}"
+        key: "{{ item.pubkey }}"
+      loop: "{{ users }}"
+      tags: users
+
+    - name: 部署 sudoers（先用 visudo 校验，通过才写入）
+      ansible.builtin.copy:
+        src: "sudoers/{{ item }}"
+        dest: "/etc/sudoers.d/{{ item }}"
+        owner: root
+        group: root
+        mode: "0440"
+        validate: "/usr/sbin/visudo -cf %s"
+      loop: [10-sysadmin, 20-ops]
+      tags: users
+
+    # ---- SSH 加固（阶段 3） ----
+    - name: 部署 SSH 加固配置（先用 sshd -t 校验）
+      ansible.builtin.copy:
+        src: sshd/01-hardening.conf
+        dest: /etc/ssh/sshd_config.d/01-hardening.conf
+        mode: "0644"
+        validate: "/usr/sbin/sshd -t -f %s"
+      notify: reload ssh
+      tags: ssh
+
+    # ---- Nginx（阶段 4） ----
+    - name: 部署静态站点
+      ansible.builtin.copy:
+        src: site/
+        dest: /var/www/mysite/
+        mode: "0644"
+        directory_mode: "0755"
+      tags: web
+
+    - name: 部署 Nginx 站点配置
+      ansible.builtin.copy:
+        src: nginx/mysite.conf
+        dest: /etc/nginx/sites-available/mysite
+        mode: "0644"
+      notify: reload nginx
+      tags: web
+
+    - name: 启用站点
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/mysite
+        dest: /etc/nginx/sites-enabled/mysite
+        state: link
+      notify: reload nginx
+      tags: web
+
+    - name: 移除默认站点
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: reload nginx
+      tags: web
+
+    - name: 校验 Nginx 配置（失败则剧本中止，不会 reload）
+      ansible.builtin.command: nginx -t
+      changed_when: false
+      tags: web
+
+    - name: 确保 Nginx 运行并开机自启
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+      tags: web
+
+    # ---- Flask + systemd（阶段 4） ----
+    - name: 创建 flaskapp 系统用户
+      ansible.builtin.user:
+        name: flaskapp
+        system: true
+        shell: /usr/sbin/nologin
+        home: /opt/flaskapp
+        create_home: false
+      tags: flask
+
+    - name: 创建应用目录
+      ansible.builtin.file:
+        path: /opt/flaskapp
+        state: directory
+        owner: flaskapp
+        group: flaskapp
+        mode: "0755"
+      tags: flask
+
+    - name: 部署 app.py
+      ansible.builtin.copy:
+        src: app/app.py
+        dest: /opt/flaskapp/app.py
+        owner: flaskapp
+        group: flaskapp
+        mode: "0644"
+      notify: restart flaskapp
+      tags: flask
+
+    - name: 创建 venv 并安装依赖
+      ansible.builtin.pip:
+        name: [flask, gunicorn]
+        virtualenv: /opt/flaskapp/venv
+        virtualenv_command: python3 -m venv
+      tags: flask
+
+    - name: 部署 systemd 单元
+      ansible.builtin.copy:
+        src: flaskapp.service
+        dest: /etc/systemd/system/flaskapp.service
+        mode: "0644"
+      notify: restart flaskapp
+      tags: flask
+
+    - name: 启动 flaskapp 并开机自启
+      ansible.builtin.systemd:
+        name: flaskapp
+        state: started
+        enabled: true
+        daemon_reload: true
+      tags: flask
+
+    # ---- 防火墙与 fail2ban（阶段 6） ----
+    - name: UFW 放行规则（必须在启用之前）
+      community.general.ufw:
+        rule: "{{ item.rule }}"
+        port: "{{ item.port }}"
+        proto: tcp
+      loop:
+        - { rule: limit, port: "22" }
+        - { rule: allow, port: "80" }
+      tags: firewall
+
+    - name: UFW 默认拒绝入站
+      community.general.ufw:
+        default: deny
+        direction: incoming
+      tags: firewall
+
+    - name: 启用 UFW
+      community.general.ufw:
+        state: enabled
+      tags: firewall
+
+    - name: 部署 fail2ban 配置
+      ansible.builtin.copy:
+        src: jail.local
+        dest: /etc/fail2ban/jail.local
+        mode: "0644"
+      notify: restart fail2ban
+      tags: firewall
+
+    - name: 确保 fail2ban 运行
+      ansible.builtin.service:
+        name: fail2ban
+        state: started
+        enabled: true
+      tags: firewall
+
+    # ---- 日志、备份、监控（阶段 7/8/9） ----
+    - name: 创建 /var/log/ops
+      ansible.builtin.file:
+        path: /var/log/ops
+        state: directory
+        owner: root
+        group: adm
+        mode: "0750"
+      tags: ops
+
+    - name: 部署备份/恢复/健康检查脚本
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/usr/local/sbin/{{ item }}"
+        owner: root
+        group: root
+        mode: "0750"
+      loop: [backup.sh, restore.sh, healthcheck.sh]
+      tags: ops
+
+    - name: 部署 logrotate 配置
+      ansible.builtin.copy:
+        src: logrotate-ops
+        dest: /etc/logrotate.d/ops
+        mode: "0644"
+      tags: ops
+
+    - name: 部署 cron 任务
+      ansible.builtin.copy:
+        src: cron-ops-jobs
+        dest: /etc/cron.d/ops-jobs
+        mode: "0644"
+      tags: ops
+
+    - name: 创建 journald 配置目录
+      ansible.builtin.file:
+        path: /etc/systemd/journald.conf.d
+        state: directory
+        mode: "0755"
+      tags: ops
+
+    - name: 部署 journald 配置
+      ansible.builtin.copy:
+        src: journald-ops.conf
+        dest: /etc/systemd/journald.conf.d/ops.conf
+        mode: "0644"
+      notify: restart journald
+      tags: ops
+
+  # ============ Handlers：只有被 notify 且对应任务 changed 才执行 ============
+  handlers:
+    - name: reload ssh
+      ansible.builtin.service:
+        name: ssh
+        state: reloaded
+
+    - name: reload nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
+
+    - name: restart flaskapp
+      ansible.builtin.systemd:
+        name: flaskapp
+        state: restarted
+        daemon_reload: true
+
+    - name: restart fail2ban
+      ansible.builtin.service:
+        name: fail2ban
+        state: restarted
+
+    - name: restart journald
+      ansible.builtin.service:
+        name: systemd-journald
+        state: restarted
